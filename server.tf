@@ -2,16 +2,17 @@ locals {
   bare_metal_servers = length(local.bare_metal_nodepools) > 0 ? merge([
     for np in local.bare_metal_nodepools : {
       for server in np.servers : "${var.cluster_name}-${np.name}-${server.number}" => {
-        nodepool               = np.name,
-        name                   = "${var.cluster_name}-${np.name}-${server.number}",
-        architecture           = np.architecture,
-        number                 = server.number,
-        private_ipv4           = server.private_ipv4,
-        install_disks          = server.install_disks,
-        install_raid_level     = server.install_raid_level,
-        preserve_other_disks   = server.preserve_other_disks,
-        robot_firewall_enabled = server.robot_firewall_enabled,
-        config_patches         = np.config_patches,
+        nodepool                  = np.name,
+        name                      = "${var.cluster_name}-${np.name}-${server.number}",
+        architecture              = np.architecture,
+        number                    = server.number,
+        private_ipv4              = server.private_ipv4,
+        install_disks             = server.install_disks,
+        install_raid_level        = server.install_raid_level,
+        install_raid_bitmap_chunk = server.install_raid_bitmap_chunk,
+        preserve_other_disks      = server.preserve_other_disks,
+        robot_firewall_enabled    = server.robot_firewall_enabled,
+        config_patches            = np.config_patches,
       }
     }
   ]...) : {}
@@ -569,6 +570,7 @@ resource "terraform_data" "bare_metal_server" {
       %{endfor~}
       )
       install_raid_level='${each.value.install_raid_level != null ? each.value.install_raid_level : ""}'
+      install_raid_bitmap_chunk='${each.value.install_raid_bitmap_chunk != null ? each.value.install_raid_bitmap_chunk : ""}'
       preserve_other_disks='${each.value.preserve_other_disks}'
       mapfile -t install_disks < <(get_install_disks)
 
@@ -660,9 +662,15 @@ resource "terraform_data" "bare_metal_server" {
       if [ "$install_raid_level" = "raid1" ]; then
         install_target=/dev/md0
 
-        printf 'create raid=%s level=raid1 members=%s metadata=1.0\n' \
+        printf 'create raid=%s level=raid1 members=%s metadata=1.0 bitmap_chunk=%s\n' \
           "$install_target" \
-          "$${#selected_disks[@]}"
+          "$${#selected_disks[@]}" \
+          "$${install_raid_bitmap_chunk:-none}"
+
+        bitmap_args=(--bitmap=none)
+        if [ -n "$install_raid_bitmap_chunk" ]; then
+          bitmap_args=(--bitmap=internal --bitmap-chunk="$install_raid_bitmap_chunk")
+        fi
 
         mdadm \
           --create "$install_target" \
@@ -673,6 +681,7 @@ resource "terraform_data" "bare_metal_server" {
           --level=1 \
           --raid-devices="$${#selected_disks[@]}" \
           --metadata=1.0 \
+          "$${bitmap_args[@]}" \
           "$${selected_disks[@]}"
 
         udevadm settle

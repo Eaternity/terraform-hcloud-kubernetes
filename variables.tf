@@ -507,12 +507,15 @@ variable "bare_metal_nodepools" {
     name         = string
     architecture = optional(string, "amd64")
     servers = list(object({
-      number                 = number
-      private_ipv4           = string
-      install_disks          = optional(list(string))
-      install_raid_level     = optional(string)
-      preserve_other_disks   = optional(bool, false)
-      robot_firewall_enabled = optional(bool, true)
+      number             = number
+      private_ipv4       = string
+      install_disks      = optional(list(string))
+      install_raid_level = optional(string)
+      # md write-intent bitmap of the RAID1, as a chunk size for mdadm (e.g. "64M", "1G"). null: no
+      # bitmap, so an unclean shutdown resyncs the whole mirror; with one only the dirty chunks.
+      install_raid_bitmap_chunk = optional(string)
+      preserve_other_disks      = optional(bool, false)
+      robot_firewall_enabled    = optional(bool, true)
     }))
     labels      = optional(map(string), {})
     annotations = optional(map(string), {})
@@ -594,6 +597,17 @@ variable "bare_metal_nodepools" {
     ]))
     error_message = "Bare metal server install_raid_level must be raid1 when set."
   }
+  validation {
+    condition = alltrue(flatten([
+      for np in var.bare_metal_nodepools : [
+        for server in np.servers : server.install_raid_bitmap_chunk == null || (
+          server.install_raid_level == "raid1" && can(regex("^[0-9]+[KMG]$", server.install_raid_bitmap_chunk))
+        )
+      ]
+    ]))
+    error_message = "install_raid_bitmap_chunk needs install_raid_level = raid1 and a size like 64M or 1G."
+  }
+
 
   validation {
     condition = alltrue(flatten([
