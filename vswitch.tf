@@ -275,15 +275,16 @@ resource "terraform_data" "vswitch_server" {
 
       # Robot limits requests per hour per endpoint (POST /vswitch/<id>/server: 100). Several
       # servers attached or detached at once used to retry a busy vSwitch every 10 s and ran into
-      # RATE_LIMIT_EXCEEDED (403) within minutes. So: a rate-limited call waits 5 min and is
-      # repeated (at most 13 times), and a busy vSwitch is retried after 30-60 s with jitter.
+      # RATE_LIMIT_EXCEEDED (403) within minutes. So: a rate-limited call waits 10 min and is
+      # repeated (at most 7 times), a busy vSwitch is retried after 150-210 s with jitter (an attach
+      # takes about 3 min, so waiting servers send few requests), and the status is read every 30 s.
       # robot <curl arguments...>: prints the HTTP status; the body is in $response_file.
       robot() {
-        for limited in $(seq 1 13); do
+        for limited in $(seq 1 7); do
           code=$(curl -sS -o "$response_file" -w '%%{http_code}' -u "$ROBOT_USER:$ROBOT_PASSWORD" "$@" || true)
           if [ "$code" = "403" ] && grep -q RATE_LIMIT_EXCEEDED "$response_file"; then
-            printf 'Robot rate limit reached, waiting 5 minutes (%s/13)\n' "$limited" >&2
-            sleep 300
+            printf 'Robot rate limit reached, waiting 10 minutes (%s/7)\n' "$limited" >&2
+            sleep 600
             continue
           fi
           printf '%s' "$code"
@@ -291,7 +292,7 @@ resource "terraform_data" "vswitch_server" {
         done
         printf '%s' "$code"
       }
-      busy_wait() { sleep $((30 + $(od -An -N1 -tu1 /dev/urandom) % 31)); }
+      busy_wait() { sleep $((150 + $(od -An -N1 -tu1 /dev/urandom) % 61)); }
 
       # Prints the status of this server on the vSwitch, or "absent".
       server_status() {
@@ -356,7 +357,7 @@ resource "terraform_data" "vswitch_server" {
             ;;
           *)
             printf 'vSwitch %s attachment of server %s is not ready yet (%s), waiting (%s/100)\n' "$vswitch_id" "$server_number" "$attachment_status" "$attempt"
-            sleep 15
+            sleep 30
             ;;
         esac
       done
@@ -388,15 +389,16 @@ resource "terraform_data" "vswitch_server" {
 
       # Robot limits requests per hour per endpoint (POST /vswitch/<id>/server: 100). Several
       # servers attached or detached at once used to retry a busy vSwitch every 10 s and ran into
-      # RATE_LIMIT_EXCEEDED (403) within minutes. So: a rate-limited call waits 5 min and is
-      # repeated (at most 13 times), and a busy vSwitch is retried after 30-60 s with jitter.
+      # RATE_LIMIT_EXCEEDED (403) within minutes. So: a rate-limited call waits 10 min and is
+      # repeated (at most 7 times), a busy vSwitch is retried after 150-210 s with jitter (an attach
+      # takes about 3 min, so waiting servers send few requests), and the status is read every 30 s.
       # robot <curl arguments...>: prints the HTTP status; the body is in $response_file.
       robot() {
-        for limited in $(seq 1 13); do
+        for limited in $(seq 1 7); do
           code=$(curl -sS -o "$response_file" -w '%%{http_code}' -u "$ROBOT_USER:$ROBOT_PASSWORD" "$@" || true)
           if [ "$code" = "403" ] && grep -q RATE_LIMIT_EXCEEDED "$response_file"; then
-            printf 'Robot rate limit reached, waiting 5 minutes (%s/13)\n' "$limited" >&2
-            sleep 300
+            printf 'Robot rate limit reached, waiting 10 minutes (%s/7)\n' "$limited" >&2
+            sleep 600
             continue
           fi
           printf '%s' "$code"
@@ -404,7 +406,7 @@ resource "terraform_data" "vswitch_server" {
         done
         printf '%s' "$code"
       }
-      busy_wait() { sleep $((30 + $(od -An -N1 -tu1 /dev/urandom) % 31)); }
+      busy_wait() { sleep $((150 + $(od -An -N1 -tu1 /dev/urandom) % 61)); }
 
       # Prints the status of this server on the vSwitch, or "absent" (also when the vSwitch is gone).
       server_status() {
@@ -481,7 +483,7 @@ resource "terraform_data" "vswitch_server" {
             ;;
           *)
             printf 'vSwitch %s detachment of server %s is not done yet (%s), waiting (%s/100)\n' "$vswitch_id" "$server_number" "$attachment_status" "$attempt"
-            sleep 15
+            sleep 30
             ;;
         esac
       done
