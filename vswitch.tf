@@ -278,11 +278,18 @@ resource "terraform_data" "vswitch_server" {
       # RATE_LIMIT_EXCEEDED (403) within minutes. So: a rate-limited call waits 10 min and is
       # repeated (at most 7 times), a busy vSwitch is retried after 150-210 s with jitter (an attach
       # takes about 3 min, so waiting servers send few requests), and the status is read every 30 s.
+      # Only a vSwitch that is busy with another change (409 VSWITCH_IN_PROCESS) is retried; other
+      # conflicts such as VSWITCH_SERVER_LIMIT_REACHED fail at once. Everything for one server, rate
+      # limit waits included, ends after 2 hours (with many servers at once, Robot handles about one
+      # change per 3 minutes).
+      deadline=$(($(date +%s) + 7200))
+      past_deadline() { [ "$(date +%s)" -ge "$deadline" ]; }
       # robot <curl arguments...>: prints the HTTP status; the body is in $response_file.
       robot() {
         for limited in $(seq 1 7); do
           code=$(curl -sS -o "$response_file" -w '%%{http_code}' -u "$ROBOT_USER:$ROBOT_PASSWORD" "$@" || true)
           if [ "$code" = "403" ] && grep -q RATE_LIMIT_EXCEEDED "$response_file"; then
+            [ "$(($(date +%s) + 600))" -lt "$deadline" ] || break
             printf 'Robot rate limit reached, waiting 10 minutes (%s/7)\n' "$limited" >&2
             sleep 600
             continue
@@ -293,6 +300,8 @@ resource "terraform_data" "vswitch_server" {
         printf '%s' "$code"
       }
       busy_wait() { sleep $((150 + $(od -An -N1 -tu1 /dev/urandom) % 61)); }
+      # error_code: the Robot error code of the last response, if any.
+      error_code() { jq -r '.error.code // empty' "$response_file" 2>/dev/null || true; }
 
       # Prints the status of this server on the vSwitch, or "absent".
       server_status() {
@@ -323,6 +332,15 @@ resource "terraform_data" "vswitch_server" {
               break
               ;;
             409)
+              if [ "$(error_code)" != "VSWITCH_IN_PROCESS" ]; then
+                printf 'Robot API refused to attach bare metal server %s (vSwitch %s): %s\n' "$server_number" "$vswitch_id" "$(error_code)" >&2
+                cat "$response_file" >&2
+                exit 1
+              fi
+              if past_deadline; then
+                printf 'vSwitch %s still busy after 2 hours, giving up to attach server %s\n' "$vswitch_id" "$server_number" >&2
+                exit 1
+              fi
               printf 'vSwitch %s is busy, retrying to attach server %s (%s/100)\n' "$vswitch_id" "$server_number" "$attempt"
               busy_wait
               ;;
@@ -356,6 +374,10 @@ resource "terraform_data" "vswitch_server" {
             exit 1
             ;;
           *)
+            if past_deadline; then
+              printf 'vSwitch %s attachment of server %s not done after 2 hours (%s)\n' "$vswitch_id" "$server_number" "$attachment_status" >&2
+              exit 1
+            fi
             printf 'vSwitch %s attachment of server %s is not ready yet (%s), waiting (%s/100)\n' "$vswitch_id" "$server_number" "$attachment_status" "$attempt"
             sleep 30
             ;;
@@ -392,11 +414,18 @@ resource "terraform_data" "vswitch_server" {
       # RATE_LIMIT_EXCEEDED (403) within minutes. So: a rate-limited call waits 10 min and is
       # repeated (at most 7 times), a busy vSwitch is retried after 150-210 s with jitter (an attach
       # takes about 3 min, so waiting servers send few requests), and the status is read every 30 s.
+      # Only a vSwitch that is busy with another change (409 VSWITCH_IN_PROCESS) is retried; other
+      # conflicts such as VSWITCH_SERVER_LIMIT_REACHED fail at once. Everything for one server, rate
+      # limit waits included, ends after 2 hours (with many servers at once, Robot handles about one
+      # change per 3 minutes).
+      deadline=$(($(date +%s) + 7200))
+      past_deadline() { [ "$(date +%s)" -ge "$deadline" ]; }
       # robot <curl arguments...>: prints the HTTP status; the body is in $response_file.
       robot() {
         for limited in $(seq 1 7); do
           code=$(curl -sS -o "$response_file" -w '%%{http_code}' -u "$ROBOT_USER:$ROBOT_PASSWORD" "$@" || true)
           if [ "$code" = "403" ] && grep -q RATE_LIMIT_EXCEEDED "$response_file"; then
+            [ "$(($(date +%s) + 600))" -lt "$deadline" ] || break
             printf 'Robot rate limit reached, waiting 10 minutes (%s/7)\n' "$limited" >&2
             sleep 600
             continue
@@ -407,6 +436,8 @@ resource "terraform_data" "vswitch_server" {
         printf '%s' "$code"
       }
       busy_wait() { sleep $((150 + $(od -An -N1 -tu1 /dev/urandom) % 61)); }
+      # error_code: the Robot error code of the last response, if any.
+      error_code() { jq -r '.error.code // empty' "$response_file" 2>/dev/null || true; }
 
       # Prints the status of this server on the vSwitch, or "absent" (also when the vSwitch is gone).
       server_status() {
@@ -450,6 +481,15 @@ resource "terraform_data" "vswitch_server" {
             break
             ;;
           409)
+            if [ "$(error_code)" != "VSWITCH_IN_PROCESS" ]; then
+              printf 'Robot API refused to detach bare metal server %s (vSwitch %s): %s\n' "$server_number" "$vswitch_id" "$(error_code)" >&2
+              cat "$response_file" >&2
+              exit 1
+            fi
+            if past_deadline; then
+              printf 'vSwitch %s still busy after 2 hours, giving up to detach server %s\n' "$vswitch_id" "$server_number" >&2
+              exit 1
+            fi
             printf 'vSwitch %s is busy, retrying to detach server %s (%s/100)\n' "$vswitch_id" "$server_number" "$attempt"
             busy_wait
             ;;
@@ -482,6 +522,10 @@ resource "terraform_data" "vswitch_server" {
             exit 1
             ;;
           *)
+            if past_deadline; then
+              printf 'vSwitch %s detachment of server %s not done after 2 hours (%s)\n' "$vswitch_id" "$server_number" "$attachment_status" >&2
+              exit 1
+            fi
             printf 'vSwitch %s detachment of server %s is not done yet (%s), waiting (%s/100)\n' "$vswitch_id" "$server_number" "$attachment_status" "$attempt"
             sleep 30
             ;;
