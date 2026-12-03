@@ -503,6 +503,7 @@ resource "terraform_data" "vswitch_server" {
 
 # Replaced by terraform_data.vswitch_server. Forget the old instance instead of destroying it, so the
 # upgrade plan shows no destroy. The old resource never called the Robot API on destroy.
+# A lifecycle block inside removed needs OpenTofu 1.10 or Terraform 1.7 (required_version in terraform.tf).
 removed {
   from = terraform_data.vswitch_attachment
 
