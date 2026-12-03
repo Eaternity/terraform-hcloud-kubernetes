@@ -301,7 +301,7 @@ kubectl -n kube-system rollout restart deploy/cilium-operator
 
 #### Per-pool Talos configuration
 
-`bare_metal_config_patches` reaches every bare metal server. Configuration for one pool only, for example the volume layout of database nodes, goes into `config_patches` of that pool: a list of Talos configuration documents as YAML strings, applied after `bare_metal_config_patches`.
+`bare_metal_config_patches` reaches every bare metal server. Configuration for one pool only, for example the volume layout of database nodes, goes into `config_patches` of that pool: a list of Talos configuration documents as YAML strings, applied after `bare_metal_config_patches`. Unlike the other `*_config_patches` variables, which take HCL objects, these are strings, so wrap each document in `yamlencode`. The reason is the type: inside `list(object(...))` an attribute of type `any` must have the same type in every pool, which documents of different shapes do not.
 
 ```hcl
 bare_metal_nodepools = [
