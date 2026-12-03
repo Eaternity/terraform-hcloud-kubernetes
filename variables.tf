@@ -507,25 +507,22 @@ variable "bare_metal_nodepools" {
     name         = string
     architecture = optional(string, "amd64")
     servers = list(object({
-      number             = number
-      private_ipv4       = string
-      install_disks      = optional(list(string))
-      install_raid_level = optional(string)
+      number                    = number
+      private_ipv4              = string
+      install_disks             = optional(list(string))
+      install_raid_level        = optional(string)
       install_raid_bitmap_chunk = optional(string)
       preserve_other_disks      = optional(bool, false)
       robot_firewall_enabled    = optional(bool, true)
     }))
-    labels      = optional(map(string), {})
-    annotations = optional(map(string), {})
-    taints      = optional(list(string), [])
-    rdns        = optional(string)
-    rdns_ipv4   = optional(string)
-    rdns_ipv6   = optional(string)
-    config_patches = optional(list(string), [])
-    # CPU frequency governor of every CPU of the pool's servers, e.g. "performance". null: kernel default.
-    cpu_governor = optional(string)
-    # Highest wake-up latency in microseconds an idle state may have to be used (PM QoS resume
-    # latency of every CPU); deeper idle states stay unused. null: no limit.
+    labels                  = optional(map(string), {})
+    annotations             = optional(map(string), {})
+    taints                  = optional(list(string), [])
+    rdns                    = optional(string)
+    rdns_ipv4               = optional(string)
+    rdns_ipv6               = optional(string)
+    config_patches          = optional(list(string), [])
+    cpu_governor            = optional(string)
     cpu_idle_max_latency_us = optional(number)
   }))
   default     = []
@@ -535,7 +532,7 @@ variable "bare_metal_nodepools" {
     condition = alltrue([
       for np in var.bare_metal_nodepools : np.cpu_governor == null || can(regex("^[a-z][a-z0-9_]*$", np.cpu_governor))
     ])
-    error_message = "cpu_governor must be the name of a cpufreq governor, for example \"performance\", \"powersave\" or \"schedutil\"."
+    error_message = "cpu_governor must be the name of a cpufreq governor, for example \"performance\"."
   }
 
   validation {

@@ -335,6 +335,10 @@ bare_metal_nodepools = [
 
 Both settings are optional and independent; unset, the machine configuration stays as it is. The module turns them into udev rules ([`UdevRulesConfig`](https://docs.siderolabs.com/talos/v1.14/reference/configuration/runtime/udevrulesconfig)) that match every CPU of the server, so they do not depend on the thread count, the cpufreq driver or the numbering of the idle states. `cpu_idle_max_latency_us` sets the PM QoS resume latency of each CPU (`power/pm_qos_resume_latency_us`), which makes the kernel skip idle states with a higher exit latency.
 
+Which governors work depends on the server's cpufreq driver: `/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors` lists them (with `intel_pstate` only `performance` and `powersave`). The module only checks that the name is well-formed; a name the driver does not offer passes plan and apply, and the kernel refuses it without an error in the apply. Keep `cpu_idle_max_latency_us` at or above the wake-up latency of the shallowest real idle state (`/sys/devices/system/cpu/cpu0/cpuidle/state1/latency`, 1 µs on many Intel servers); below it, the CPUs poll instead of idling.
+
+A pool that sets either value gets a `UdevRulesConfig` document. In Talos 1.14 that document replaces udev rules in the deprecated `machine.udev.rules` instead of merging with them, so move such rules into a `UdevRulesConfig` patch of their own (lists of rules from several patches are merged).
+
 Talos applies the rules to a running node without a reboot. Removing a setting removes its rule, but the values already written stay until the node reboots. The servers draw more power while the settings are active.
 
 #### Robot Firewall
