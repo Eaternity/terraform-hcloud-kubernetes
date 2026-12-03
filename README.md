@@ -435,6 +435,8 @@ servers = [
 ]
 ```
 
+`install_raid_bitmap_chunk` sets the chunk size of the RAID1's write-intent bitmap, for example `"64M"`. After an unclean shutdown, only the chunks marked dirty in the bitmap are resynced instead of the whole mirror; larger chunks mean fewer bitmap updates while writing, but more data to resync. Unset, mdadm's default applies (an internal bitmap on arrays of 100G and more). The value must be a power of two, and with metadata `1.0` the bitmap has at most 128 KiB, so the chunk must be large enough for the disk: about `512K` for 512 GB and `2M` for 1.92 TB. Like all install settings, it is used only when the server is installed; changing it later shows no plan diff.
+
 `preserve_other_disks` defaults to `false`. Set it to `true` on an individual server to preserve eligible disks that are not used for the Talos installation or RAID.
 
 To reinstall a server, replace its install resource, for example `tofu apply -replace='module.kubernetes.terraform_data.bare_metal_server["<cluster>-<pool>-<number>"]'`. The module then also rewrites its Robot firewall and applies the Talos configuration again. Before the rescue boot it resets and reboots the old node through the Talos API. If the node cannot be reached, for example because it no longer boots, that step fails after the provider's timeout and the apply stops before Robot is touched. Remove the node's configuration from the state first:

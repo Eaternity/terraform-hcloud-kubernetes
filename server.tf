@@ -665,9 +665,10 @@ resource "terraform_data" "bare_metal_server" {
         printf 'create raid=%s level=raid1 members=%s metadata=1.0 bitmap_chunk=%s\n' \
           "$install_target" \
           "$${#selected_disks[@]}" \
-          "$${install_raid_bitmap_chunk:-none}"
+          "$${install_raid_bitmap_chunk:-mdadm default}"
 
-        bitmap_args=(--bitmap=none)
+        # Unset: no bitmap argument, so mdadm adds its default internal bitmap (arrays of 100G and more).
+        bitmap_args=()
         if [ -n "$install_raid_bitmap_chunk" ]; then
           bitmap_args=(--bitmap=internal --bitmap-chunk="$install_raid_bitmap_chunk")
         fi
