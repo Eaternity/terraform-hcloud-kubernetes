@@ -586,17 +586,18 @@ kubectl -n kube-system scale deployment cluster-autoscaler-hetzner-cluster-autos
 <details>
 <summary><b>Control Plane Server Type</b></summary>
 
-The module does not change the type of an existing control-plane server: `server_type` is in the `ignore_changes` of `hcloud_server.control_plane`. The hcloud provider would change it in place, powering the server off hard (no drain, etcd not stopped cleanly), and an apply does that to every changed server at once, which takes etcd below quorum when a majority of the control-plane servers (or the only one) changes. A changed `type` in `control_plane_nodepools` therefore shows no change in a plan; it applies to servers the module creates from then on (a higher `count`, or `-replace` of a server). Such a server gets the full disk of its type. With `cluster_delete_protection` (default `true`), lift the protection of a server before its `-replace`: `hcloud server disable-protection <server> delete rebuild`.
+The module does not change the type of an existing control-plane server: `server_type` is in the `ignore_changes` of `hcloud_server.control_plane`. The hcloud provider would change it in place, powering the server off hard (no drain, etcd not stopped cleanly), and an apply does that to every changed server at once, which takes etcd below quorum when a majority of the control-plane servers (or the only one) changes. A changed `type` in `control_plane_nodepools` therefore shows no change in a plan; it applies to servers the module creates from then on (a higher `count`, or `-replace` of a server). Such a server gets the full disk of its type. With `cluster_delete_protection` (default `true`), lift the protection of a server before its `-replace`: `hcloud server disable-protection <server> delete rebuild`. A replaced server joins etcd as a new member, so remove the old member first (`talosctl -e <healthy control-plane node> -n <healthy control-plane node> etcd remove-member <id>`, the ID from `etcd members`); otherwise etcd counts a member that never comes back.
 
-Change the type of running servers by hand, one at a time, after etcd is back in sync from the previous one:
+Change the type of running servers by hand, one at a time; start the next one only when etcd is back in sync (last line):
 
 ```sh
 talosctl -e <other control-plane node> -n <node> shutdown   # cordons, drains, stops etcd cleanly
 hcloud server change-type --keep-disk <server> <type>        # --keep-disk keeps a smaller type possible later
 hcloud server poweron <server>                               # if it is still off
+talosctl -e <node> -n <all control-plane nodes> etcd status  # every member listed, no errors, raft indexes close
 ```
 
-With a single control-plane node, `-e` is the node itself.
+The server keeps its disk, so it rejoins etcd as the same member: no `remove-member` for a type change. With a single control-plane node, `-e` is the node itself, and the Kubernetes API is down from the drain until the node is back (running pods keep running).
 
 `keep_disk` is in the same `ignore_changes`, so it has no effect on existing control-plane servers and a change of it plans nothing: the provider reads it only when it changes a type, and `--keep-disk` on the command line is what keeps the disk. The worker pools are not affected: their type is still changed by an apply, with their `keep_disk`.
 
