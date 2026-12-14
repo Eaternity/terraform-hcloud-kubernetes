@@ -582,6 +582,24 @@ kubectl -n kube-system scale deployment cluster-autoscaler-hetzner-cluster-autos
 
 </details>
 
+<!-- Control Plane Server Type -->
+<details>
+<summary><b>Control Plane Server Type</b></summary>
+
+The module does not change the type of an existing control-plane server: `server_type` is in the `ignore_changes` of `hcloud_server.control_plane`. The hcloud provider would change it in place, powering the server off hard (no drain, etcd not stopped cleanly), and an apply does that to every changed server at once, which takes etcd below quorum. A changed `type` in `control_plane_nodepools` therefore shows no change in a plan; it applies to servers the module creates from then on (a higher `count`, or `-replace` of a server).
+
+Change the type of running servers by hand, one at a time, after etcd is back in sync from the previous one:
+
+```sh
+talosctl -e <other control-plane node> -n <node> shutdown   # cordons, drains, stops etcd cleanly
+hcloud server change-type --keep-disk <server> <type>        # --keep-disk keeps a smaller type possible later
+hcloud server poweron <server>                               # if it is still off
+```
+
+`keep_disk` of the pool is read by the provider only when it changes a type, so with the type ignored it has no effect. The worker pools are not affected: their type is still changed by an apply.
+
+</details>
+
 
 <!-- Components -->
 <details>
