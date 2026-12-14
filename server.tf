@@ -77,7 +77,18 @@ resource "hcloud_server" "control_plane" {
       image,
       user_data,
       network,
-      ssh_keys
+      ssh_keys,
+      # The type of a running control-plane server is changed by hand, one server at a time
+      # (talosctl shutdown, then hcloud server change-type). The provider changes server_type in
+      # place: it powers the server off hard (no drain, etcd not stopped) and changes the type, and
+      # an apply does this to every changed server at once, which takes etcd below quorum when a
+      # majority of them (or the only one) changes. The configured type applies to servers this
+      # module creates (new or replaced).
+      server_type,
+      # Read by the provider only when it changes server_type, which it no longer does here. A change
+      # would still plan an in-place update of every control-plane server, which re-applies the
+      # Talos configuration of each control-plane node.
+      keep_disk
     ]
   }
 }
