@@ -353,7 +353,7 @@ resource "terraform_data" "bare_metal_server" {
 
       printf 'Enabling rescue mode for bare metal server %s\n' "${each.value.number}"
 
-      status=$(curl -sS -o /dev/null -w '%%{http_code}' \
+      status=$(curl -sS -o "$response_file" -w '%%{http_code}' \
         -u "$ROBOT_USER:$ROBOT_PASSWORD" \
         --data-urlencode "os=linux" \
         --data-urlencode "authorized_key[]=${tls_private_key.ssh_key.public_key_fingerprint_md5}" \
@@ -363,14 +363,14 @@ resource "terraform_data" "bare_metal_server" {
         200|201)
           ;;
         *)
-          printf 'Unexpected Robot API status while enabling rescue mode for server %s: %s\n' "${each.value.number}" "$status" >&2
+          printf 'Unexpected Robot API status while enabling rescue mode for server %s: %s %s\n' "${each.value.number}" "$status" "$(jq -r '.error.code // ""' "$response_file" 2>/dev/null || true)" >&2
           exit 1
           ;;
       esac
 
       printf 'Resetting bare metal server %s to boot into rescue mode\n' "${each.value.number}"
 
-      status=$(curl -sS -o /dev/null -w '%%{http_code}' \
+      status=$(curl -sS -o "$response_file" -w '%%{http_code}' \
         -u "$ROBOT_USER:$ROBOT_PASSWORD" \
         --data-urlencode "type=hw" \
         "${var.hcloud_robot_api_url}/reset/${each.value.number}" || true)
@@ -379,7 +379,7 @@ resource "terraform_data" "bare_metal_server" {
         200|201)
           ;;
         *)
-          printf 'Unexpected Robot API status while resetting server %s: %s\n' "${each.value.number}" "$status" >&2
+          printf 'Unexpected Robot API status while resetting server %s: %s %s\n' "${each.value.number}" "$status" "$(jq -r '.error.code // ""' "$response_file" 2>/dev/null || true)" >&2
           exit 1
           ;;
       esac
