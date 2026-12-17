@@ -283,6 +283,8 @@ hcloud_vswitch_id = 12345
 
 The module attaches its bare metal servers to the vSwitch and detaches a server again when it is removed from `bare_metal_nodepools`. Other servers on the vSwitch, for example a database server attached outside of this module, are left untouched.
 
+The detach uses the Robot credentials of the last apply that included the server. After changing the Robot password, apply once before removing servers. If both happened in one apply, the detach fails with `401`: remove the instance from the state with `tofu state rm 'module.kubernetes.terraform_data.vswitch_server["<number>"]'` and detach the server from the vSwitch in Robot.
+
 An existing deployment can switch from the module-created vSwitch to `hcloud_vswitch_id` (for example with its own ID). The module then drops the vSwitch from its state but keeps the vSwitch in Robot as long as any server is still attached. The same applies when the cluster is destroyed.
 
 Each server needs a unique `private_ipv4` from the vSwitch subnet. For the default `10.0.0.0/16` network, the bare metal subnet can also be calculated with:
@@ -443,7 +445,7 @@ servers = [
 
 `preserve_other_disks` defaults to `false`. Set it to `true` on an individual server to preserve eligible disks that are not used for the Talos installation or RAID.
 
-To reinstall a server, replace its install resource, for example `tofu apply -replace='module.kubernetes.terraform_data.bare_metal_server["<cluster>-<pool>-<number>"]'`. The module then also rewrites its Robot firewall and applies the Talos configuration again. Before the rescue boot it resets and reboots the old node through the Talos API. If the node cannot be reached, for example because it no longer boots, that step fails after the provider's timeout and the apply stops before Robot is touched. Remove the node's configuration from the state first:
+To reinstall a server, replace its install resource, for example `tofu apply -replace='module.kubernetes.terraform_data.bare_metal_server["<cluster>-<pool>-<number>"]'`. The module then also rewrites its Robot firewall and applies the Talos configuration again. Before the rescue boot it resets and reboots the old node through the Talos API. Whether the server can be reset is checked in the plan. Whether Robot still has it with the same address and with rescue mode is only asked after that reset; a reached Robot rate limit is waited out (10 minutes, at most 7 times), and if the check fails the node stays down until the next apply. If the node cannot be reached, for example because it no longer boots, the reset through the Talos API fails after the provider's timeout and the apply stops before Robot is touched. Remove the node's configuration from the state first:
 
 ```sh
 tofu state rm 'module.kubernetes.talos_machine_configuration_apply.bare_metal["<cluster>-<pool>-<number>"]'
